@@ -1,5 +1,6 @@
 SAM ?= sam
 TEMPLATE := template.yaml
+BUILT_TEMPLATE := .aws-sam/build/template.yaml
 DOCKER_NETWORK := client-management
 COMPOSE_FILE := ../docker/docker-compose.yml
 ENV_LOCAL := env.local.json
@@ -8,6 +9,7 @@ ENV_LOCAL := env.local.json
 
 build:
 	$(SAM) build -t $(TEMPLATE)
+	@test -d .aws-sam/build/CommonLayer/python/common || (echo "ERRO: layer common não foi gerada. Rode sam build novamente." && exit 1)
 
 validate: build
 	$(SAM) validate -t $(TEMPLATE) --lint
@@ -24,8 +26,9 @@ db-down:
 	docker compose -f $(COMPOSE_FILE) down
 
 # API Gateway + Lambda (SAM) na mesma rede Docker do Postgres
+# Usa o template buildado (.aws-sam/build) para incluir pydantic/psycopg no pacote
 local: build db-up
-	$(SAM) local start-api -t $(TEMPLATE) \
+	$(SAM) local start-api -t $(BUILT_TEMPLATE) \
 		--docker-network $(DOCKER_NETWORK) \
 		--env-vars $(ENV_LOCAL) \
 		--warm-containers EAGER
@@ -35,6 +38,7 @@ dev: local
 
 invoke: build db-up
 	$(SAM) local invoke ClientFunction \
+		-t $(BUILT_TEMPLATE) \
 		-e events/create-cliente.json \
 		--docker-network $(DOCKER_NETWORK) \
 		--env-vars $(ENV_LOCAL)

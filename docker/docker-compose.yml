@@ -13,18 +13,18 @@ services:
     container_name: client-management-db
     restart: unless-stopped
     environment:
-      POSTGRES_USER: client_management
-      POSTGRES_PASSWORD: client_management
-      POSTGRES_DB: client_management
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql/data  
       - ../db/migrations:/docker-entrypoint-initdb.d:ro
     networks:
       - client-management
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U client_management -d client_management"]
+      test: ["CMD-SHELL", "pg_isready -U client_management -d client_management -p 5433"]
       interval: 5s
       timeout: 5s
       retries: 5
