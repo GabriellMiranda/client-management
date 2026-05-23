@@ -1,0 +1,19 @@
+{
+  "version": "2.0",
+  "routeKey": "POST /clientes",
+  "rawPath": "/clientes",
+  "rawQueryString": "",
+  "headers": {
+    "content-type": "application/json"
+  },
+  "requestContext": {
+    "http": {
+      "method": "POST",
+      "path": "/clientes",
+      "protocol": "HTTP/1.1",
+      "sourceIp": "127.0.0.1"
+    }
+  },
+  "body": "{\"cliente_nome\":\"João Silva\",\"cliente_email\":\"joao.silva@example.com\",\"tipo_solicitacao\":\"Atualização cadastral\",\"valor_patrimonio\":250000}",
+  "isBase64Encoded": false
+}

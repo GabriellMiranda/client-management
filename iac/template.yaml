@@ -1,0 +1,136 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+
+Description: Client Management — API Gateway + Lambda com layer common
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: client-management
+    Description: Prefixo dos recursos AWS
+
+  Stage:
+    Type: String
+    Default: dev
+    AllowedPattern: "^[a-z0-9-]+$"
+    Description: Stage do API Gateway (dev, staging, prod)
+
+  DatabaseUrl:
+    Type: String
+    Default: ""
+    Description: URL PostgreSQL (local via env.local.json; produção via parameter deploy)
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 30
+    MemorySize: 256
+    Architectures:
+      - x86_64
+    Environment:
+      Variables:
+        STAGE: !Ref Stage
+        PROJECT_NAME: !Ref ProjectName
+        DATABASE_URL: !Ref DatabaseUrl
+
+Resources:
+  # ---------------------------------------------------------------------------
+  # Layer compartilhada (common) — import: from common...
+  # ContentUri aponta para /layer (estrutura python/common/...)
+  # ---------------------------------------------------------------------------
+  CommonLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      LayerName: !Sub "${ProjectName}-common-${Stage}"
+      Description: Utilitários compartilhados (BaseResource, VerbHandler, exceções HTTP)
+      ContentUri: ../layer/
+      CompatibleRuntimes:
+        - python3.12
+    Metadata:
+      BuildMethod: python3.12
+
+  # ---------------------------------------------------------------------------
+  # API Gateway HTTP API (v2)
+  # ---------------------------------------------------------------------------
+  ClientApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref Stage
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+
+  # ---------------------------------------------------------------------------
+  # Lambda: POST /clientes (lambdas/client/src — handler app.handler)
+  # ---------------------------------------------------------------------------
+  ClientFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${ProjectName}-client-${Stage}"
+      Description: Criação de cliente — POST /clientes
+      CodeUri: ../lambdas/client/src/
+      Handler: app.handler
+      Layers:
+        - !Ref CommonLayer
+      Events:
+        CreateCliente:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ClientApi
+            Path: /clientes
+            Method: POST
+    Metadata:
+      BuildMethod: python3.12
+
+  # ---------------------------------------------------------------------------
+  # Template para novas lambdas (copie o bloco abaixo):
+  #
+  #  MinhaFunction:
+  #    Type: AWS::Serverless::Function
+  #    Properties:
+  #      FunctionName: !Sub "${ProjectName}-minha-func-${Stage}"
+  #      CodeUri: ../lambdas/minha-func/src/
+  #      Handler: app.handler
+  #      Layers:
+  #        - !Ref CommonLayer
+  #      Events:
+  #        MinhaRota:
+  #          Type: HttpApi
+  #          Properties:
+  #            ApiId: !Ref ClientApi
+  #            Path: /minha-rota
+  #            Method: GET
+  #    Metadata:
+  #      BuildMethod: python3.12
+  # ---------------------------------------------------------------------------
+
+Outputs:
+  HttpApiId:
+    Description: ID do HTTP API
+    Value: !Ref ClientApi
+
+  HttpApiEndpoint:
+    Description: URL base da API
+    Value: !GetAtt ClientApi.ApiEndpoint
+
+  CreateClienteEndpoint:
+    Description: URL do POST /clientes
+    Value: !Sub "${ClientApi.ApiEndpoint}/clientes"
+
+  ClientFunctionArn:
+    Description: ARN da Lambda client
+    Value: !GetAtt ClientFunction.Arn
+
+  CommonLayerArn:
+    Description: ARN da layer common
+    Value: !Ref CommonLayer

@@ -1,0 +1,33 @@
+# Stack local: Postgres + rede compartilhada com SAM (Lambda/API simulados).
+# Uso: docker compose up -d  &&  cd ../iac && make local
+
+name: client-management
+
+networks:
+  client-management:
+    name: client-management
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: client-management-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: client_management
+      POSTGRES_PASSWORD: client_management
+      POSTGRES_DB: client_management
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ../db/migrations:/docker-entrypoint-initdb.d:ro
+    networks:
+      - client-management
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U client_management -d client_management"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
