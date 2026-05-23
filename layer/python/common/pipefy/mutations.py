@@ -10,6 +10,27 @@ mutation CreateCard($input: CreateCardInput!) {
 }
 """
 
+UPDATE_CARD_FIELD_MUTATION = """
+mutation UpdateFieldsValues($input: UpdateFieldsValuesInput!) {
+  updateFieldsValues(input: $input) {
+    success
+    userErrors {
+      field
+      message
+    }
+    updatedNode {
+      ... on Card {
+        id
+        fields {
+          name
+          value
+        }
+      }
+    }
+  }
+}
+"""
+
 
 def build_create_card_variables(
     pipe_id: int,
@@ -43,4 +64,29 @@ def build_create_card_variables(
     }
     if client_mutation_id:
         variables["input"]["clientMutationId"] = client_mutation_id
+    return variables
+
+
+def build_update_card_field_variables(
+    node_id: str,
+    field_status: str,
+    field_priority: str,
+    status_value: str,
+    priority_value: str,
+) -> dict:
+    variables: dict = {
+        "input": {
+            "nodeId": node_id,
+            "values": [
+                {
+                    "fieldId": field_status,
+                    "value": status_value,
+                },
+                {
+                    "fieldId": field_priority,
+                    "value": priority_value,
+                },
+            ],
+        }
+    }
     return variables

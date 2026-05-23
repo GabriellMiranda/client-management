@@ -3,7 +3,12 @@ import logging
 import os
 import uuid
 
-from .mutations import CREATE_CARD_MUTATION, build_create_card_variables
+from .mutations import (
+    CREATE_CARD_MUTATION,
+    UPDATE_CARD_FIELD_MUTATION,
+    build_create_card_variables,
+    build_update_card_field_variables,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -16,6 +21,8 @@ class PipefyClient:
         self.field_valor_patrimonio = os.getenv(
             "PIPEFY_FIELD_VALOR_PATRIMONIO", "valor_patrimonio"
         )
+        self.field_status = os.getenv("PIPEFY_FIELD_STATUS", "status")
+        self.field_priority = os.getenv("PIPEFY_FIELD_PRIORITY", "priority")
         self.api_url = os.getenv("PIPEFY_API_URL", "https://api.pipefy.com/graphql")
 
     def simulate_create_card(
@@ -50,4 +57,33 @@ class PipefyClient:
             "api_url": self.api_url,
             "payload": payload,
             "card_id": simulated_card_id,
+        }
+
+    def simulate_update_card_field(
+        self,
+        node_id: str,
+        status: str,
+        priority: str,
+    ) -> dict:
+        variables = build_update_card_field_variables(
+            node_id=node_id,
+            field_status=self.field_status,
+            field_priority=self.field_priority,
+            status_value=status,
+            priority_value=priority,
+        )
+        payload = {
+            "query": UPDATE_CARD_FIELD_MUTATION.strip(),
+            "variables": variables,
+        }
+        logger.info(
+            "Pipefy updateFieldsValues (simulado) url=%s payload=%s",
+            self.api_url,
+            json.dumps(payload, ensure_ascii=False),
+        )
+        return {
+            "simulated": True,
+            "api_url": self.api_url,
+            "payload": payload,
+            "node_id": node_id,
         }
