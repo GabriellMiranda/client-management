@@ -26,8 +26,4 @@ INSERT INTO person_status_type (
 (
     'AGUARDANDO_ANALISE',
     'Aguardando Análise'
-),
-(
-    'PROCESSADO',
-    'Processado'
 );
