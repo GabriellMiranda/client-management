@@ -22,6 +22,106 @@ sys.path.insert(0, str(LAYER_DIR))
 sys.modules["psycopg"] = MagicMock()
 
 # ---------------------------------------------------------------------------
+# Import resolver to avoid ambiguous top-level imports like `from models import ...`
+# Maps top-level names `models` and `repository` to the correct package
+# (`lambdas.client.src` or `lambdas.webhooks.pipefy_card.src`) depending on
+# which file is importing them (inspects the importer's filename).
+# ---------------------------------------------------------------------------
+import importlib.util
+import importlib.abc
+import inspect
+
+
+class TopLevelAliasFinder(importlib.abc.MetaPathFinder):
+    ALIASES = {"models": "models", "repository": "repository"}
+
+    def find_spec(self, fullname, path, target=None):
+        if fullname not in self.ALIASES:
+            return None
+
+        # Inspect stack to find who is importing
+        for frame_info in inspect.stack():
+            # Prefer module name if available (more reliable than filename)
+            modname = frame_info.frame.f_globals.get("__name__")
+            fname = frame_info.frame.f_globals.get("__file__") or frame_info.filename
+
+            if modname and modname.startswith("lambdas.webhooks.pipefy_card"):
+                mapped = f"lambdas.webhooks.pipefy_card.src.{fullname}"
+                return importlib.util.find_spec(mapped)
+            if modname and modname.startswith("lambdas.client.src"):
+                mapped = f"lambdas.client.src.{fullname}"
+                return importlib.util.find_spec(mapped)
+
+            # Fallback to filename-based detection
+            if isinstance(fname, str):
+                if "lambdas/webhooks/pipefy_card/src" in fname:
+                    mapped = f"lambdas.webhooks.pipefy_card.src.{fullname}"
+                    return importlib.util.find_spec(mapped)
+                if "lambdas/client/src" in fname:
+                    mapped = f"lambdas.client.src.{fullname}"
+                    return importlib.util.find_spec(mapped)
+
+        return None
+
+
+# Insert our finder early so it resolves ambiguous top-level imports during tests
+sys.meta_path.insert(0, TopLevelAliasFinder())
+
+# ---------------------------------------------------------------------------
+# Proxy modules for `models` and `repository` to handle `from models import X`
+# even when `sys.modules['models']` would otherwise be occupied by another
+# package. The proxy inspects the importer frame and delegates attribute access
+# to the appropriate lambda subpackage (client or webhooks).
+# ---------------------------------------------------------------------------
+import types
+
+
+class ProxyModule(types.ModuleType):
+    def __init__(self, name: str):
+        super().__init__(name)
+
+    def _resolve_target_module(self):
+        # Walk back frames using frame.f_back (avoids expensive inspect.stack())
+        frame = inspect.currentframe()
+        try:
+            f = frame.f_back
+            while f is not None:
+                modname = f.f_globals.get("__name__")
+                fname = f.f_globals.get("__file__")
+                if modname and modname.startswith("lambdas.webhooks.pipefy_card"):
+                    return f"lambdas.webhooks.pipefy_card.src.{self.__name__}"
+                if modname and modname.startswith("lambdas.client.src"):
+                    return f"lambdas.client.src.{self.__name__}"
+                if isinstance(fname, str):
+                    if "lambdas/webhooks/pipefy_card/src" in fname:
+                        return f"lambdas.webhooks.pipefy_card.src.{self.__name__}"
+                    if "lambdas/client/src" in fname:
+                        return f"lambdas.client.src.{self.__name__}"
+                f = f.f_back
+        finally:
+            # break reference cycle
+            del frame
+
+        # Default to client models if nothing matched
+        return f"lambdas.client.src.{self.__name__}"
+
+    def __getattr__(self, item: str):
+        target_mod = self._resolve_target_module()
+        mod = importlib.util.find_spec(target_mod)
+        if mod is None:
+            raise AttributeError(f"module {self.__name__} has no attribute {item}")
+        target = importlib.import_module(target_mod)
+        try:
+            return getattr(target, item)
+        except AttributeError as e:
+            raise AttributeError(f"module {target_mod} has no attribute {item}") from e
+
+
+# Register proxies for top-level `models` and `repository`
+sys.modules.setdefault("models", ProxyModule("models"))
+sys.modules.setdefault("repository", ProxyModule("repository"))
+
+# ---------------------------------------------------------------------------
 # Mock Pipefy
 # ---------------------------------------------------------------------------
 import common.pipefy
@@ -131,6 +231,13 @@ def _run_migrations(conn: sqlite3.Connection):
 
         statements = [s.strip() for s in sql.split(";") if s.strip()]
         for stmt in statements:
+            normalized = stmt.strip().upper()
+            # Skip PostgreSQL-specific ALTER TABLE ... ADD CONSTRAINT statements
+            # and any standalone CONSTRAINT statements which SQLite cannot parse
+            if normalized.startswith("ALTER TABLE") and "ADD CONSTRAINT" in normalized:
+                continue
+            if normalized.startswith("CONSTRAINT"):
+                continue
             conn.execute(stmt)
 
     conn.commit()
