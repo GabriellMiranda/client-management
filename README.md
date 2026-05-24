@@ -14,7 +14,7 @@ lambdas/
       post.py
       models/
       repository/
-      service/
+      service/t
 ```
 
 ### Diretórios principais
@@ -50,7 +50,7 @@ Essas tabelas suportam o fluxo de criação de cliente, a associação de contat
 
 Esta stack usa as variáveis de ambiente do Docker Compose para configurar o Postgres.
 
-Defina estas variáveis antes de subir o container:
+Basta adicionar estas mesmas variáveis antes de subir o container; elas correspondem aos valores usados no `DATABASE_URL` em `iac/env.local.json`:
 
 ```bash
 export POSTGRES_USER=client_management

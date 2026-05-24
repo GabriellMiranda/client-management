@@ -36,6 +36,7 @@ dist/
 # AWS SAM
 .aws-sam/
 samconfig.toml
+iac/env.local.json
 
 # AWS CLI installer (não commitar o bundle extraído no repo)
 aws/
