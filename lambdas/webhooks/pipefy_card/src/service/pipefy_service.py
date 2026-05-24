@@ -1,7 +1,7 @@
 from common.exceptions import Conflict
 from common.pipefy import PipefyClient
-from lambdas.webhooks.pipefy_card.src.models import CardUpdatedRequest, CardUpdatedResponse
-from lambdas.webhooks.pipefy_card.src.repository import PipefyRepository
+from models import CardUpdatedRequest, CardUpdatedResponse
+from repository import PipefyRepository
 
 
 class PipefyService:

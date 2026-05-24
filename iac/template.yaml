@@ -34,9 +34,9 @@ Globals:
         DATABASE_URL: !Ref DatabaseUrl
 
 Resources:
+
   # ---------------------------------------------------------------------------
-  # Layer compartilhada (common) — import: from common...
-  # ContentUri aponta para /layer (estrutura python/common/...)
+  # Layer compartilhada (common)
   # ---------------------------------------------------------------------------
   CommonLayer:
     Type: AWS::Serverless::LayerVersion
@@ -74,7 +74,7 @@ Resources:
           - Authorization
 
   # ---------------------------------------------------------------------------
-  # Lambda: POST /clientes (lambdas/client/src — handler app.handler)
+  # Lambda: POST /clientes
   # ---------------------------------------------------------------------------
   ClientFunction:
     Type: AWS::Serverless::Function
@@ -96,28 +96,29 @@ Resources:
       BuildMethod: python3.12
 
   # ---------------------------------------------------------------------------
-  # Template para novas lambdas (copie o bloco abaixo):
-  #
-  #  MinhaFunction:
-  #    Type: AWS::Serverless::Function
-  #    Properties:
-  #      FunctionName: !Sub "${ProjectName}-minha-func-${Stage}"
-  #      CodeUri: ../lambdas/minha-func/src/
-  #      Handler: app.handler
-  #      Layers:
-  #        - !Ref CommonLayer
-  #      Events:
-  #        MinhaRota:
-  #          Type: HttpApi
-  #          Properties:
-  #            ApiId: !Ref ClientApi
-  #            Path: /minha-rota
-  #            Method: GET
-  #    Metadata:
-  #      BuildMethod: python3.12
+  # Lambda: webhook Pipefy card
   # ---------------------------------------------------------------------------
+  PipefyCardUpdatedFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${ProjectName}-pipefy-card-updated-${Stage}"
+      Description: Processamento de webhook do Pipefy — POST /weebhook/pipefy/card
+      CodeUri: ../lambdas/webhooks/pipefy_card/src/
+      Handler: app.handler
+      Layers:
+        - !Ref CommonLayer
+      Events:
+        PipefyCardUpdated:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ClientApi
+            Path: /weebhook/pipefy/card
+            Method: POST
+    Metadata:
+      BuildMethod: python3.12
 
 Outputs:
+
   HttpApiId:
     Description: ID do HTTP API
     Value: !Ref ClientApi
@@ -130,6 +131,10 @@ Outputs:
     Description: URL do POST /clientes
     Value: !Sub "${ClientApi.ApiEndpoint}/clientes"
 
+  PipefyCardUpdatedFunctionEndpoint:
+    Description: URL do POST /weebhook/pipefy/card
+    Value: !Sub "${ClientApi.ApiEndpoint}/weebhook/pipefy/card"
+
   ClientFunctionArn:
     Description: ARN da Lambda client
     Value: !GetAtt ClientFunction.Arn
@@ -137,3 +142,7 @@ Outputs:
   CommonLayerArn:
     Description: ARN da layer common
     Value: !Ref CommonLayer
+
+  PipefyCardUpdatedFunctionArn:
+    Description: ARN da Lambda pipefy-card-updated
+    Value: !GetAtt PipefyCardUpdatedFunction.Arn

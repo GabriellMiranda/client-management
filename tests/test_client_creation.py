@@ -1,10 +1,4 @@
 import pytest
-import sys
-from pathlib import Path
-
-# Adicionar o diretório src ao path
-sys.path.insert(0, str(Path(__file__).parent.parent / "lambdas" / "client" / "src"))
-sys.path.insert(0, str(Path(__file__).parent.parent / "layer" / "python"))
 
 from models import CreateClienteRequest, CreateClienteResponse
 from service import ClienteService
@@ -16,13 +10,13 @@ class TestClientCreation:
     def test_create_cliente_with_valid_payload(self, db_connection, mock_pipefy_client):
         """Testa criação de cliente com payload válido e salvamento no banco."""
 
-        # Configurar mock
+        # Mock Pipefy
         mock_pipefy_client.simulate_create_card.return_value = {
             "simulated": True,
             "card_id": "card_sim_123"
         }
 
-        # Criar request
+        # Request
         request = CreateClienteRequest(
             cliente_nome="João Silva",
             cliente_email="joao.silva@example.com",
@@ -30,11 +24,11 @@ class TestClientCreation:
             valor_patrimonio=150000,
         )
 
-        # Executar service
+        # Service
         service = ClienteService()
         response = service.create(request)
 
-        # Validar response
+        # Assertions response
         assert isinstance(response, CreateClienteResponse)
         assert response.cliente_nome == "João Silva"
         assert response.cliente_email == "joao.silva@example.com"
@@ -42,10 +36,10 @@ class TestClientCreation:
         assert response.valor_patrimonio == 150000
         assert response.status == "Aguardando Análise"
 
-        # Validar que foi chamado o Pipefy
+        # Pipefy chamado
         mock_pipefy_client.simulate_create_card.assert_called_once()
 
-        # Validar estado do banco (query)
+        # DB validation - person + contact
         cursor = db_connection.cursor()
         cursor.execute(
             """
@@ -57,6 +51,7 @@ class TestClientCreation:
             """,
             (response.id, "EMAIL")
         )
+
         result = cursor.fetchone()
 
         assert result is not None
@@ -65,7 +60,7 @@ class TestClientCreation:
         assert result["net_worth"] == 150000
         assert result["email"] == "joao.silva@example.com"
 
-        # Validar status no banco
+        # DB validation - status
         cursor.execute(
             """
             SELECT pst.code
@@ -75,20 +70,20 @@ class TestClientCreation:
             """,
             (response.id, "AGUARDANDO_ANALISE")
         )
+
         status_result = cursor.fetchone()
+
         assert status_result is not None
         assert status_result["code"] == "AGUARDANDO_ANALISE"
 
     def test_create_cliente_with_high_patrimonio(self, db_connection, mock_pipefy_client):
         """Testa criação de cliente com patrimônio alto."""
 
-        # Configurar mock
         mock_pipefy_client.simulate_create_card.return_value = {
             "simulated": True,
             "card_id": "card_sim_456"
         }
 
-        # Criar request com patrimônio alto
         request = CreateClienteRequest(
             cliente_nome="Maria Santos",
             cliente_email="maria.santos@example.com",
@@ -96,18 +91,16 @@ class TestClientCreation:
             valor_patrimonio=250000,
         )
 
-        # Executar service
         service = ClienteService()
         response = service.create(request)
 
-        # Validar response
         assert response.valor_patrimonio == 250000
 
-        # Validar estado do banco
         cursor = db_connection.cursor()
         cursor.execute(
             "SELECT net_worth FROM person WHERE id = ?",
             (response.id,)
         )
+
         result = cursor.fetchone()
         assert result["net_worth"] == 250000

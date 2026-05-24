@@ -13,10 +13,13 @@ class PersonRepository:
             with get_connection() as conn:
                 with conn.transaction():
                     with conn.cursor() as cur:
+
                         person_id = self._insert_person(cur, request)
                         self._insert_email_contact(cur, person_id, str(request.cliente_email))
                         self._insert_initial_status(cur, person_id)
+
             return person_id, STATUS_AGUARDANDO_ANALISE
+
         except Exception as error:
             raise InternalServerError(
                 detail=f"Falha ao persistir cliente: {error}"
@@ -25,12 +28,23 @@ class PersonRepository:
     def _insert_person(self, cur, request: CreateClienteRequest) -> int:
         cur.execute(
             """
-            INSERT INTO person (name, request_type, net_worth)
-            VALUES (%s, %s, %s)
+            INSERT INTO person (name, request_type, net_worth, person_type_id)
+            VALUES (
+                %s,
+                %s,
+                %s,
+                (SELECT id FROM person_type WHERE code = %s AND deleted_at IS NULL)
+            )
             RETURNING id
             """,
-            (request.cliente_nome, request.tipo_solicitacao, request.valor_patrimonio),
+            (
+                request.cliente_nome,
+                request.tipo_solicitacao,
+                request.valor_patrimonio,
+                "CLIENTE",
+            ),
         )
+
         row = cur.fetchone()
         return row[0]
 
